@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لوحة المضيف الرئيسية | إدارة المتاجر المباعة والتفعيل</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Cairo', 'Inter', sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col justify-between">
+
+  <header class="border-b border-slate-800 bg-slate-900/95 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center font-extrabold text-white text-lg">M</div>
+        <div>
+          <h1 class="font-extrabold text-base sm:text-lg text-white">لوحة المضيف الرئيسية (HOST MASTER)</h1>
+          <p class="text-xs text-slate-400">إنشاء متاجر مستقلة، إدارة المتاجر المباعة، التعديل الكامل، والتفعيل</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <a href="../activation-portal/index.html" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white">
+          بوابة التفعيل المرتبطة
+        </a>
+        <button type="button" id="host-logout-btn" onclick="hostLogout()" class="hidden px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-xs font-bold text-white">
+          خروج
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="host-main" class="max-w-7xl w-full mx-auto px-4 py-8 flex-1"></main>
+
+  <footer class="border-t border-slate-800 bg-slate-900 py-5 text-center">
+    <p class="text-sm font-bold text-slate-200">جميع الحقوق محفوظة لدى مصطفى الفحماوي &copy; 2026</p>
+  </footer>
+
+  <script>
+    const CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const PORTAL_CREDS_KEY = 'maf_master_portal_creds_v4';
+    const SOLD_STORES_KEY = 'maf_sold_stores_registry_v4';
+    const RESTRICTED_TOPICS_REGEX = /(تفعيل|مفتاح|كود التفعيل|license|activate|activation key|بناء متجر|انشاء متجر مماثل|نسخ الموقع|برمجة الموقع|الكود البرمجي|source code|clone store|build similar store)/i;
+
+    let masterAuth = false;
+    let activeHostTab = 'sold_stores';
+    let selectedStoreIdForEdit = null;
+
+    function getMasterCreds() {
+      const saved = JSON.parse(localStorage.getItem(PORTAL_CREDS_KEY));
+      if (saved && saved.username && saved.password) return saved;
+      const def = { username: 'owner', password: '123' };
+      localStorage.setItem(PORTAL_CREDS_KEY, JSON.stringify(def));
+      return def;
+    }
+
+    function saveMasterCreds(c) {
+      localStorage.setItem(PORTAL_CREDS_KEY, JSON.stringify(c));
+    }
+
+    function getSoldStores() {
+      return JSON.parse(localStorage.getItem(SOLD_STORES_KEY)) || [];
+    }
+
+    function saveSoldStores(list) {
+      localStorage.setItem(SOLD_STORES_KEY, JSON.stringify(list));
+    }
+
+    function generateStoreId() {
+      const num = Math.floor(10000 + Math.random() * 90000);
+      return `STR-${num}`;
+    }
+
+    function computeBoundKey(storeId, days) {
+      const cleanId = String(storeId || '').trim().toUpperCase();
+      const seedStr = `${cleanId}|${days}|MAF2026_V4`;
+      let hash = 23;
+      for (let i = 0; i < seedStr.length; i++) {
+        hash = (hash * 31 + seedStr.charCodeAt(i) * (i + 5)) % 1000000007;
+      }
+      const segments = [];
+      let checksum = 0;
+      for (let s = 0; s < 4; s++) {
+        let seg = '';
+        for (let i = 0; i < 5; i++) {
+          const val = Math.abs(hash + (s + 1) * 97 + (i + 1) * 29 + cleanId.charCodeAt(i % Math.max(1, cleanId.length)) * 13);
+          const idx = val % CHARS.length;
+          seg += CHARS[idx];
+          checksum += (idx + 1) * (s + 2) * (i + 1);
+          hash = (hash * 1664525 + 1013904223 + idx) % 1000000007;
+        }
+        segments.push(seg);
+      }
+      let checkSeg = '';
+      for (let i = 0; i < 5; i++) {
+        checkSeg += CHARS[(checksum + i * 13) % CHARS.length];
+      }
+      segments.push(checkSeg);
+      return segments.join('-');
+    }
+
+    function buildFreshIsolatedStoreData(storeId, ownerUsername, ownerPassword, storeName) {
+      return {
+        lang: 'ar',
+        storeId,
+        storeName,
+        nextProductId: 1001,
+        newsTicker: {
+          ar: `مرحباً بكم في ${storeName} — أحدث العروض والمنتجات المتوفرة الآن!`,
+          en: `Welcome to ${storeName} — Latest offers and products available now!`
+        },
+        categories: [
+          { id: 'all', ar: 'جميع المنتجات', en: 'All Products' },
+          { id: 'general', ar: 'عام', en: 'General' },
+          { id: 'custom_studio', ar: 'تصاميم مخصصة', en: 'Custom Studio' }
+        ],
+        ads: [],
+        products: [],
+        users: [
+          { id: 'u_owner_' + Date.now(), username: ownerUsername, password: ownerPassword, email: 'owner@store.local', role: 'super_admin', gender: 'male', address: 'مستقل', avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${ownerUsername}` },
+          { id: 'u_staff_' + Date.now(), username: 'staff', password: '123', email: 'staff@store.local', role: 'staff', gender: 'female', address: 'مستقل', avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=staff' }
+        ],
+        customers: [],
+        orders: [],
+        suggestedProductQA: [],
+        customerSupportChats: [],
+        adminSupportChats: []
+      };
+    }
+
+    function createIndependentSoldStore(e) {
+      e.preventDefault();
+      const storeName = document.getElementById('new-store-name').value.trim();
+      const ownerUsername = document.getElementById('new-owner-user').value.trim();
+      const ownerPassword = document.getElementById('new-owner-pass').value.trim();
+      const days = parseInt(document.getElementById('new-store-days').value, 10) || 365;
+
+      const storeId = generateStoreId();
+      const activationKey = computeBoundKey(storeId, days);
+      const expiryDate = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+      const isolatedDb = buildFreshIsolatedStoreData(storeId, ownerUsername, ownerPassword, storeName);
+
+      // Save isolated DB for this storeId so it never mixes with other stores
+      localStorage.setItem(`maf_isolated_db_${storeId}`, JSON.stringify(isolatedDb));
+      localStorage.setItem(`maf_host_provisioned_${storeId}`, JSON.stringify(isolatedDb));
+
+      const record = {
+        storeId,
+        storeName,
+        ownerUsername,
+        ownerPassword,
+        days,
+        activationKey,
+        expiryDate,
+        status: 'active',
+        createdAt: new Date().toISOString().split('T')[0],
+        storeData: isolatedDb
+      };
+
+      const list = getSoldStores();
+      list.unshift(record);
+      saveSoldStores(list);
+      selectedStoreIdForEdit = storeId;
+      e.target.reset();
+      alert(`تم إنشاء المتجر المستقل بنجاح!\nStore ID: ${storeId}\nمفتاح التفعيل: ${activationKey}`);
+      renderHostApp();
+    }
+
+    function updateSoldStoreDetails(e) {
+      e.preventDefault();
+      const list = getSoldStores();
+      const idx = list.findIndex(s => s.storeId === selectedStoreIdForEdit);
+      if (idx === -1) return;
+
+      const rec = list[idx];
+      const newOwnerUser = document.getElementById('edit-owner-user').value.trim();
+      const newOwnerPass = document.getElementById('edit-owner-pass').value.trim();
+      const newDays = parseInt(document.getElementById('edit-store-days').value, 10) || rec.days || 365;
+      const newStatus = document.getElementById('edit-store-status').value;
+
+      rec.ownerUsername = newOwnerUser;
+      rec.ownerPassword = newOwnerPass;
+      rec.days = newDays;
+      rec.status = newStatus;
+      rec.activationKey = computeBoundKey(rec.storeId, newDays);
+      rec.expiryDate = new Date(Date.now() + newDays * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+
+      // Sync isolated store DB users & password recovery
+      const dbKey = `maf_isolated_db_${rec.storeId}`;
+      const storeDb = JSON.parse(localStorage.getItem(dbKey) || 'null') || rec.storeData || buildFreshIsolatedStoreData(rec.storeId, newOwnerUser, newOwnerPass, rec.storeName);
+      const adminUser = storeDb.users.find(u => u.role === 'super_admin');
+      if (adminUser) {
+        adminUser.username = newOwnerUser;
+        adminUser.password = newOwnerPass;
+      }
+      storeDb.storeName = document.getElementById('edit-store-name').value.trim() || rec.storeName;
+      rec.storeName = storeDb.storeName;
+      rec.storeData = storeDb;
+
+      localStorage.setItem(dbKey, JSON.stringify(storeDb));
+      localStorage.setItem(`maf_host_provisioned_${rec.storeId}`, JSON.stringify(storeDb));
+
+      // Also update active license if this store is currently loaded in browser
+      const curLic = JSON.parse(localStorage.getItem('maf_active_store_license') || 'null');
+      if (curLic && curLic.storeId === rec.storeId) {
+        localStorage.setItem('maf_active_store_license', JSON.stringify({
+          active: newStatus === 'active',
+          storeId: rec.storeId,
+          key: rec.activationKey,
+          days: newDays,
+          expiryDate: rec.expiryDate,
+          activatedAt: new Date().toISOString().split('T')[0]
+        }));
+      }
+
+      list[idx] = rec;
+      saveSoldStores(list);
+      alert('تم حفظ كافة التعديلات وتحديث بيانات الدخول والمفتاح والمدة بنجاح!');
+      renderHostApp();
+    }
+
+    function resetStoreUserPassword(storeId, targetRole) {
+      const newPass = prompt(`أدخل كلمة السر الجديدة لـ (${targetRole}) في المتجر ${storeId}:`);
+      if (!newPass) return;
+      const dbKey = `maf_isolated_db_${storeId}`;
+      const storeDb = JSON.parse(localStorage.getItem(dbKey) || 'null');
+      if (!storeDb) return alert('قاعدة بيانات المتجر غير موجودة!');
+
+      const userObj = storeDb.users.find(u => u.role === targetRole);
+      if (userObj) {
+        userObj.password = newPass;
+      }
+      if (targetRole === 'super_admin') {
+        const list = getSoldStores();
+        const sIdx = list.findIndex(s => s.storeId === storeId);
+        if (sIdx !== -1) {
+          list[sIdx].ownerPassword = newPass;
+          list[sIdx].storeData = storeDb;
+          saveSoldStores(list);
+        }
+      }
+      localStorage.setItem(dbKey, JSON.stringify(storeDb));
+      alert(`تم تحديث كلمة السر لـ (${targetRole}) بنجاح!`);
+      renderHostApp();
+    }
+
+    function hostLogin(e) {
+      e.preventDefault();
+      const u = document.getElementById('m-user').value.trim();
+      const p = document.getElementById('m-pass').value;
+      const creds = getMasterCreds();
+      if (u === creds.username && p === creds.password) {
+        masterAuth = true;
+        renderHostApp();
+      } else {
+        alert('بيانات دخول المضيف غير صحيحة!');
+      }
+    }
+
+    function hostLogout() {
+      masterAuth = false;
+      renderHostApp();
+    }
+
+    function renderHostApp() {
+      const main = document.getElementById('host-main');
+      const logoutBtn = document.getElementById('host-logout-btn');
+
+      if (!masterAuth) {
+        logoutBtn.classList.add('hidden');
+        main.innerHTML = `
+          <div class="max-w-md mx-auto bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4 shadow-xl mt-6">
+            <h2 class="text-xl font-extrabold text-white text-center">🔒 دخول المضيف الرئيسي</h2>
+            <p class="text-xs text-slate-400 text-center">مخصص لصاحب النظام الرئيسي فقط لإدارة المتاجر المباعة وتفعيلها.</p>
+            <form onsubmit="hostLogin(event)" class="space-y-3">
+              <input type="text" id="m-user" required placeholder="اسم المستخدم" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-sm text-white">
+              <input type="password" id="m-pass" required placeholder="كلمة السر" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-sm text-white">
+              <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-3 rounded-xl font-bold text-sm">دخول</button>
+            </form>
+          </div>
+        `;
+        return;
+      }
+
+      logoutBtn.classList.remove('hidden');
+      const soldStores = getSoldStores();
+      if (!selectedStoreIdForEdit && soldStores.length > 0) {
+        selectedStoreIdForEdit = soldStores[0].storeId;
+      }
+      const editingStore = soldStores.find(s => s.storeId === selectedStoreIdForEdit) || null;
+      const editingStoreDb = editingStore ? (JSON.parse(localStorage.getItem(`maf_isolated_db_${editingStore.storeId}`) || 'null') || editingStore.storeData) : null;
+
+      main.innerHTML = `
+        <div class="space-y-6">
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="activeHostTab='sold_stores'; renderHostApp()" class="px-4 py-2 rounded-xl text-xs font-bold ${activeHostTab === 'sold_stores' ? 'bg-indigo-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-800'}">
+              🏪 المتاجر المباعة والتحكم الكامل
+            </button>
+            <button type="button" onclick="activeHostTab='create_store'; renderHostApp()" class="px-4 py-2 rounded-xl text-xs font-bold ${activeHostTab === 'create_store' ? 'bg-indigo-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-800'}">
+              ➕ إنشاء متجر مستقل وبيعه
+            </button>
+            <button type="button" onclick="activeHostTab='host_security'; renderHostApp()" class="px-4 py-2 rounded-xl text-xs font-bold ${activeHostTab === 'host_security' ? 'bg-indigo-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-800'}">
+              🔐 أمان المضيف وتغيير كلمة السر
+            </button>
+          </div>
+
+          ${activeHostTab === 'create_store' ? `
+            <div class="bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4">
+              <h2 class="text-lg font-extrabold text-white">إنشاء متجر مستقل جديد وربطه بـ ID وقاعدة بيانات خاصة</h2>
+              <form onsubmit="createIndependentSoldStore(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <input type="text" id="new-store-name" required placeholder="اسم المتجر للمشتري *" class="bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white">
+                <input type="text" id="new-owner-user" required placeholder="اسم المدير العام للمتجر *" class="bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white">
+                <input type="text" id="new-owner-pass" required placeholder="كلمة سر المدير العام *" class="bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white">
+                <select id="new-store-days" class="bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white">
+                  <option value="30">30 يوماً</option>
+                  <option value="90">90 يوماً</option>
+                  <option value="180">180 يوماً</option>
+                  <option value="365" selected>365 يوماً (سنة)</option>
+                  <option value="730">730 يوماً (سنتان)</option>
+                  <option value="3650">3650 يوماً (10 سنوات)</option>
+                </select>
+                <button type="submit" class="sm:col-span-2 lg:col-span-4 bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl font-bold text-xs">
+                  إنشاء المتجر المستقل وتوليد ID ومفتاح التفعيل
+                </button>
+              </form>
+            </div>
+          ` : ''}
+
+          ${activeHostTab === 'sold_stores' ? `
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-3">
+                <h2 class="font-extrabold text-sm text-white">قائمة المتاجر المباعة (${soldStores.length})</h2>
+                ${soldStores.length ? soldStores.map(s => `
+                  <div onclick="selectedStoreIdForEdit='${s.storeId}'; renderHostApp()" class="p-3 rounded-2xl border cursor-pointer transition ${selectedStoreIdForEdit === s.storeId ? 'bg-indigo-950/70 border-indigo-500' : 'bg-slate-950 border-slate-800 hover:border-slate-700'}">
+                    <div class="flex items-center justify-between text-xs">
+                      <strong class="font-mono text-sky-400">${s.storeId}</strong>
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${s.status === 'active' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}">${s.status}</span>
+                    </div>
+                    <div class="font-bold text-sm text-white mt-1">${s.storeName}</div>
+                    <div class="text-[11px] text-slate-400 mt-0.5">المدير: ${s.ownerUsername} | ينتهي: ${s.expiryDate}</div>
+                  </div>
+                `).join('') : '<p class="text-xs text-slate-400">لا توجد متاجر مباعة مسجلة بعد. أنشئ متجراً من تبويب "إنشاء متجر مستقل وبيعه".</p>'}
+              </div>
+
+              <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-5">
+                ${editingStore ? `
+                  <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                    <div>
+                      <h2 class="font-extrabold text-base text-white">التحكم الكامل بالمتجر: <span class="font-mono text-sky-400">${editingStore.storeId}</span></h2>
+                      <p class="text-xs text-slate-400">رابط المتجر المستقل: <span class="font-mono text-amber-300">../client-store/index.html?store=${editingStore.storeId}</span></p>
+                    </div>
+                    <div class="font-mono text-xs text-emerald-400 select-all bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800">
+                      Key: ${editingStore.activationKey}
+                    </div>
+                  </div>
+
+                  <form onsubmit="updateSoldStoreDetails(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div>
+                      <label class="block text-slate-400 mb-1">اسم المتجر</label>
+                      <input type="text" id="edit-store-name" value="${editingStore.storeName}" required class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white">
+                    </div>
+                    <div>
+                      <label class="block text-slate-400 mb-1">حالة التفعيل</label>
+                      <select id="edit-store-status" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white">
+                        <option value="active" ${editingStore.status === 'active' ? 'selected' : ''}>مفعّل (active)</option>
+                        <option value="suspended" ${editingStore.status === 'suspended' ? 'selected' : ''}>موقوف (suspended)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="block text-slate-400 mb-1">اسم المدير العام للمتجر</label>
+                      <input type="text" id="edit-owner-user" value="${editingStore.ownerUsername}" required class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white">
+                    </div>
+                    <div>
+                      <label class="block text-slate-400 mb-1">كلمة سر المدير العام (استعادة / تعديل)</label>
+                      <input type="text" id="edit-owner-pass" value="${editingStore.ownerPassword}" required class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white font-mono">
+                    </div>
+                    <div class="sm:col-span-2">
+                      <label class="block text-slate-400 mb-1">مدة الاشتراك وتحديث مفتاح التفعيل المرتبط</label>
+                      <select id="edit-store-days" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white">
+                        <option value="30" ${editingStore.days === 30 ? 'selected' : ''}>30 يوماً</option>
+                        <option value="90" ${editingStore.days === 90 ? 'selected' : ''}>90 يوماً</option>
+                        <option value="180" ${editingStore.days === 180 ? 'selected' : ''}>180 يوماً</option>
+                        <option value="365" ${editingStore.days === 365 ? 'selected' : ''}>365 يوماً</option>
+                        <option value="730" ${editingStore.days === 730 ? 'selected' : ''}>730 يوماً</option>
+                        <option value="3650" ${editingStore.days === 3650 ? 'selected' : ''}>3650 يوماً</option>
+                      </select>
+                    </div>
+                    <button type="submit" class="sm:col-span-2 bg-indigo-600 hover:bg-indigo-700 text-white py-3 rounded-xl font-bold">
+                      حفظ التعديلات وتفعيل / تحديث الاشتراك
+                    </button>
+                  </form>
+
+                  <div class="border-t border-slate-800 pt-4 space-y-2 text-xs">
+                    <div class="font-bold text-slate-200">استعادة وتعديل كلمات سر مستخدمي المتجر (${editingStore.storeId})</div>
+                    <div class="flex flex-wrap gap-2">
+                      <button type="button" onclick="resetStoreUserPassword('${editingStore.storeId}', 'super_admin')" class="bg-amber-500 text-slate-950 px-3 py-1.5 rounded-xl font-bold">
+                        تغيير كلمة سر المدير العام
+                      </button>
+                      <button type="button" onclick="resetStoreUserPassword('${editingStore.storeId}', 'staff')" class="bg-sky-600 text-white px-3 py-1.5 rounded-xl font-bold">
+                        تغيير كلمة سر المشرف / الموظف
+                      </button>
+                    </div>
+                    ${editingStoreDb && editingStoreDb.users ? `
+                      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-1 mt-2">
+                        ${editingStoreDb.users.map(u => `<div class="flex justify-between"><span><strong>${u.username}</strong> (${u.role})</span><span class="font-mono text-emerald-400">pass: ${u.password}</span></div>`).join('')}
+                      </div>
+                    ` : ''}
+                  </div>
+                ` : '<p class="text-xs text-slate-400">اختر متجراً من القائمة أو أنشئ متجراً جديداً.</p>'}
+              </div>
+            </div>
+          ` : ''}
+
+          ${activeHostTab === 'host_security' ? `
+            <div class="max-w-lg bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4">
+              <h2 class="text-lg font-extrabold text-white">تغيير كلمة سر المضيف الرئيسي</h2>
+              <form onsubmit="saveMasterPasswordForm(event)" class="space-y-3 text-xs">
+                <input type="password" id="m-curr" required placeholder="كلمة السر الحالية *" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-white">
+                <input type="password" id="m-new" required placeholder="كلمة السر الجديدة *" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-white">
+                <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl font-bold">حفظ كلمة السر</button>
+              </form>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function saveMasterPasswordForm(e) {
+      e.preventDefault();
+      const creds = getMasterCreds();
+      if (document.getElementById('m-curr').value !== creds.password) return alert('كلمة السر الحالية غير صحيحة!');
+      creds.password = document.getElementById('m-new').value;
+      saveMasterCreds(creds);
+      e.target.reset();
+      alert('تم تحديث كلمة سر المضيف بنجاح!');
+    }
+
+    renderHostApp();
+  </script>
+</body>
+</html>
