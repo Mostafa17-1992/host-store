@@ -10,7 +10,7 @@
     body { font-family: 'Cairo', sans-serif; }
   </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen">
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
 
   <header class="bg-slate-900 border-b border-slate-800 sticky top-0 z-30">
     <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -18,17 +18,27 @@
         <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center font-extrabold text-lg text-white">M</div>
         <div>
           <h1 class="font-extrabold text-base sm:text-lg text-white">لوحة المضيف الرئيسية (HOST MASTER)</h1>
-          <p class="text-xs text-slate-400">إدارة المتاجر المسلسلة، مفاتيح التفعيل المرتبطة، وفك تشفير قواعد البيانات</p>
+          <p class="text-xs text-slate-400">إدارة المتاجر المسلسلة، مفاتيح التفعيل، عروض الاشتراكات، وطلبات التجديد</p>
         </div>
       </div>
       <div id="host-header-actions" class="flex items-center gap-2"></div>
     </div>
   </header>
 
-  <main id="host-app" class="max-w-7xl mx-auto px-4 py-6"></main>
+  <main id="host-app" class="flex-1 max-w-7xl w-full mx-auto px-4 py-6"></main>
+
+  <div id="proof-lightbox" class="fixed inset-0 bg-black/80 hidden items-center justify-center z-50 p-4" onclick="closeProofLightbox()">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-2xl w-full p-4 space-y-3" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between">
+        <span class="font-extrabold text-sm text-white">📷 صورة إثبات عملية الدفع</span>
+        <button type="button" onclick="closeProofLightbox()" class="px-3 py-1 rounded-lg bg-slate-800 text-xs font-bold text-slate-200">إغلاق ✕</button>
+      </div>
+      <img id="proof-lightbox-img" src="" class="w-full max-h-[75vh] object-contain rounded-2xl bg-slate-950">
+    </div>
+  </div>
 
   <footer class="bg-slate-900 border-t border-slate-800 py-5 mt-12 text-center text-xs text-slate-400">
-    جميع الحقوق محفوظة لدى مصطفى الفحماوي &copy; 2026 — HOST MASTER
+    جميع الحقوق محفوظة لدى مصطفى الفحماوي © 2026 — HOST MASTER
   </footer>
 
   <script>
@@ -38,7 +48,79 @@
     const HOST_STORES_KEY = 'maf_host_sold_stores_v5';
     const HOST_SEQ_KEY = 'maf_host_store_seq_v5';
     const HOST_DURATIONS_KEY = 'maf_host_custom_durations_v5';
+    const HOST_SUB_PLANS_KEY = 'maf_host_subscription_plans_v5';
+    const HOST_PAY_METHODS_KEY = 'maf_host_payment_methods_v5';
+    const HOST_SUB_REQUESTS_KEY = 'maf_host_subscription_requests_v5';
     const PUBLIC_STORE_BASE_URL = 'https://mostafa17-1992.github.io/Smart-StoreP/';
+
+    const DEFAULT_SUBSCRIPTION_PLANS = [
+      {
+        id: 'plan-basic',
+        nameAr: 'الاشتراك الأساسي | Basic Edition',
+        nameEn: 'Basic Edition',
+        durationDays: 30,
+        durationLabelAr: 'مدة الاشتراك 30 يوم (شهرا واحد)',
+        durationLabelEn: '30 Days (1 Month)',
+        priceJod: 5,
+        oldPriceJod: null,
+        active: true,
+        isTemporary: false,
+        expiresAt: null,
+        badgeAr: 'أساسي',
+        badgeEn: 'Basic'
+      },
+      {
+        id: 'plan-silver',
+        nameAr: 'الاشتراك الفضي | Silver Edition',
+        nameEn: 'Silver Edition',
+        durationDays: 90,
+        durationLabelAr: 'مدة الاشتراك 90 يوم (3 أشهر)',
+        durationLabelEn: '90 Days (3 Months)',
+        priceJod: 13,
+        oldPriceJod: null,
+        active: true,
+        isTemporary: false,
+        expiresAt: null,
+        badgeAr: 'فضي',
+        badgeEn: 'Silver'
+      },
+      {
+        id: 'plan-gold',
+        nameAr: 'الاشتراك الذهبي | Gold Edition',
+        nameEn: 'Gold Edition',
+        durationDays: 180,
+        durationLabelAr: 'مدة الاشتراك 180 يوم (6 أشهر)',
+        durationLabelEn: '180 Days (6 Months)',
+        priceJod: 23,
+        oldPriceJod: null,
+        active: true,
+        isTemporary: false,
+        expiresAt: null,
+        badgeAr: 'ذهبي',
+        badgeEn: 'Gold'
+      },
+      {
+        id: 'plan-diamond',
+        nameAr: 'الاشتراك الماسي | Diamound Edition',
+        nameEn: 'Diamound Edition',
+        durationDays: 360,
+        durationLabelAr: 'مدة الاشتراك 360 يوم (12 أشهر)',
+        durationLabelEn: '360 Days (12 Months)',
+        priceJod: 45,
+        oldPriceJod: null,
+        active: true,
+        isTemporary: false,
+        expiresAt: null,
+        badgeAr: 'ماسي',
+        badgeEn: 'Diamond'
+      }
+    ];
+
+    const DEFAULT_PAYMENT_METHODS = {
+      cliq: { enabled: true, labelAr: 'Cliq | كليك', noteAr: 'متاح حالياً' },
+      cash: { enabled: false, labelAr: 'كاش | Cash', noteAr: 'غير مفعل حالياً' },
+      visa: { enabled: false, labelAr: 'فيزا | Visa', noteAr: 'غير مفعل حالياً' }
+    };
 
     function getHostCreds() {
       try {
@@ -52,6 +134,72 @@
 
     function isHostLoggedIn() {
       return sessionStorage.getItem(HOST_AUTH_KEY) === '1';
+    }
+
+    function getSubscriptionPlans() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(HOST_SUB_PLANS_KEY));
+        if (Array.isArray(raw) && raw.length > 0) return raw;
+      } catch (_) {}
+      localStorage.setItem(HOST_SUB_PLANS_KEY, JSON.stringify(DEFAULT_SUBSCRIPTION_PLANS));
+      return JSON.parse(JSON.stringify(DEFAULT_SUBSCRIPTION_PLANS));
+    }
+
+    function saveSubscriptionPlans(plans) {
+      localStorage.setItem(HOST_SUB_PLANS_KEY, JSON.stringify(plans));
+    }
+
+    function getPaymentMethodsConfig() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(HOST_PAY_METHODS_KEY));
+        if (raw && typeof raw === 'object') {
+          return {
+            cliq: Object.assign({}, DEFAULT_PAYMENT_METHODS.cliq, raw.cliq || {}),
+            cash: Object.assign({}, DEFAULT_PAYMENT_METHODS.cash, raw.cash || {}),
+            visa: Object.assign({}, DEFAULT_PAYMENT_METHODS.visa, raw.visa || {})
+          };
+        }
+      } catch (_) {}
+      localStorage.setItem(HOST_PAY_METHODS_KEY, JSON.stringify(DEFAULT_PAYMENT_METHODS));
+      return JSON.parse(JSON.stringify(DEFAULT_PAYMENT_METHODS));
+    }
+
+    function savePaymentMethodsConfig(cfg) {
+      localStorage.setItem(HOST_PAY_METHODS_KEY, JSON.stringify(cfg));
+    }
+
+    function getSubscriptionRequests() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(HOST_SUB_REQUESTS_KEY));
+        if (Array.isArray(raw)) return raw;
+      } catch (_) {}
+      return [];
+    }
+
+    function saveSubscriptionRequests(reqs) {
+      localStorage.setItem(HOST_SUB_REQUESTS_KEY, JSON.stringify(reqs));
+    }
+
+    function isPlanExpired(plan) {
+      if (!plan || !plan.isTemporary || !plan.expiresAt) return false;
+      return new Date(plan.expiresAt).getTime() <= Date.now();
+    }
+
+    function formatRemainingCountdown(expiresAt) {
+      if (!expiresAt) return '';
+      const diff = new Date(expiresAt).getTime() - Date.now();
+      if (diff <= 0) return 'انتهى العرض';
+      const totalSec = Math.floor(diff / 1000);
+      const days = Math.floor(totalSec / 86400);
+      const hours = Math.floor((totalSec % 86400) / 3600);
+      const mins = Math.floor((totalSec % 3600) / 60);
+      const secs = totalSec % 60;
+      const parts = [];
+      if (days > 0) parts.push(`${days}ي`);
+      parts.push(`${String(hours).padStart(2, '0')}س`);
+      parts.push(`${String(mins).padStart(2, '0')}د`);
+      parts.push(`${String(secs).padStart(2, '0')}ث`);
+      return parts.join(' : ');
     }
 
     function getNextSerialStoreId() {
@@ -88,7 +236,6 @@
       renderHostApp();
     }
 
-    // Key strictly bound to exact Store ID + days
     function generateStoreBoundKey(storeId, days) {
       const cleanId = String(storeId || '').trim().toUpperCase();
       const cleanDays = parseInt(days, 10) || 30;
@@ -139,10 +286,24 @@
         : { active: false, label: `منتهي منذ ${store.expiryDate}`, badge: 'bg-rose-500/20 text-rose-300 border-rose-500/40' };
     }
 
+    let hostTab = 'stores_keys';
     let lastGeneratedKey = '';
     let lastGeneratedStoreId = '';
     let lastGeneratedDays = 30;
     let decryptedDbResult = '';
+    let editingPlanId = null;
+    let hostCountdownTimer = null;
+
+    function startHostCountdownTicker() {
+      if (hostCountdownTimer) clearInterval(hostCountdownTimer);
+      hostCountdownTimer = setInterval(() => {
+        if (!isHostLoggedIn() || hostTab !== 'offers') return;
+        document.querySelectorAll('[data-host-plan-exp]').forEach(el => {
+          const exp = el.getAttribute('data-host-plan-exp');
+          el.textContent = `⏳ متبقي: ${formatRemainingCountdown(exp)}`;
+        });
+      }, 1000);
+    }
 
     function hostLogin() {
       const u = (document.getElementById('h-user')?.value || '').trim();
@@ -152,12 +313,16 @@
         sessionStorage.setItem(HOST_AUTH_KEY, '1');
         renderHostApp();
       } else {
-        alert('بيانات الدخول غير صحيحة! الافتراضي: Mostafa / 123');
+        alert('اسم المستخدم أو كلمة المرور غير صحيحة!');
       }
     }
 
     function hostLogout() {
       sessionStorage.removeItem(HOST_AUTH_KEY);
+      if (hostCountdownTimer) {
+        clearInterval(hostCountdownTimer);
+        hostCountdownTimer = null;
+      }
       renderHostApp();
     }
 
@@ -214,7 +379,7 @@
 
       saveSoldStores(list);
       renderHostApp();
-      alert(`تم تفعيل / تجديد المتجر ${storeId} حتى ${newExpiry}`);
+      alert(`تم تفعيل / تجديد المتجر ${storeId} لمدة ${days} يوم حتى ${newExpiry}`);
     }
 
     function expireStoreNow(storeId) {
@@ -262,38 +427,442 @@
       const p = (document.getElementById('new-host-pass')?.value || '').trim();
       if (!u || !p) return alert('أدخل اسم المستخدم وكلمة المرور الجديدة');
       localStorage.setItem(HOST_CREDS_KEY, JSON.stringify({ username: u, password: p }));
-      alert('تم تحديث بيانات دخول المضيف بنجاح');
+      if (document.getElementById('new-host-user')) document.getElementById('new-host-user').value = '';
+      if (document.getElementById('new-host-pass')) document.getElementById('new-host-pass').value = '';
+      alert('تم تحديث اسم المستخدم وكلمة المرور بنجاح');
+    }
+
+    // ==================== إدارة عروض الاشتراكات وطرق الدفع ====================
+    function saveSubscriptionPlanForm() {
+      const nameAr = (document.getElementById('sp-name-ar')?.value || '').trim();
+      const nameEn = (document.getElementById('sp-name-en')?.value || '').trim() || nameAr;
+      const days = parseInt(document.getElementById('sp-days')?.value || '30', 10) || 30;
+      const durLabel = (document.getElementById('sp-dur-label')?.value || '').trim() || `مدة الاشتراك ${days} يوم`;
+      const priceJod = parseFloat(document.getElementById('sp-price-jod')?.value || '');
+      const oldPriceRaw = parseFloat(document.getElementById('sp-old-price-jod')?.value || '');
+      const oldPriceJod = (!Number.isNaN(oldPriceRaw) && oldPriceRaw > 0) ? oldPriceRaw : null;
+      const isTemporary = !!document.getElementById('sp-is-temp')?.checked;
+      const tempHours = parseFloat(document.getElementById('sp-temp-hours')?.value || '24') || 24;
+      const badgeAr = (document.getElementById('sp-badge')?.value || '').trim() || (isTemporary ? 'عرض مؤقت' : 'اشتراك');
+
+      if (!nameAr || Number.isNaN(priceJod) || priceJod < 0) {
+        return alert('يرجى إدخال اسم الاشتراك والسعر بالدينار الأردني بشكل صحيح');
+      }
+
+      const plans = getSubscriptionPlans();
+      const expiresAt = isTemporary ? new Date(Date.now() + tempHours * 3600 * 1000).toISOString() : null;
+
+      if (editingPlanId) {
+        const idx = plans.findIndex(p => p.id === editingPlanId);
+        if (idx !== -1) {
+          plans[idx] = Object.assign({}, plans[idx], {
+            nameAr,
+            nameEn,
+            durationDays: days,
+            durationLabelAr: durLabel,
+            durationLabelEn: `${days} Days`,
+            priceJod,
+            oldPriceJod,
+            isTemporary,
+            expiresAt: isTemporary ? (expiresAt || plans[idx].expiresAt) : null,
+            badgeAr
+          });
+        }
+        editingPlanId = null;
+      } else {
+        plans.push({
+          id: 'plan-' + Date.now(),
+          nameAr,
+          nameEn,
+          durationDays: days,
+          durationLabelAr: durLabel,
+          durationLabelEn: `${days} Days`,
+          priceJod,
+          oldPriceJod,
+          active: true,
+          isTemporary,
+          expiresAt,
+          badgeAr,
+          badgeEn: badgeAr
+        });
+      }
+
+      saveSubscriptionPlans(plans);
+      renderHostApp();
+      alert('تم حفظ الاشتراك/العرض بنجاح وسيظهر مباشرة للعميل في نافذة شراء خطة.');
+    }
+
+    function editSubscriptionPlan(planId) {
+      editingPlanId = planId;
+      renderHostApp();
+    }
+
+    function cancelEditSubscriptionPlan() {
+      editingPlanId = null;
+      renderHostApp();
+    }
+
+    function toggleSubscriptionPlanActive(planId) {
+      const plans = getSubscriptionPlans();
+      const p = plans.find(x => x.id === planId);
+      if (!p) return;
+      p.active = p.active === false ? true : false;
+      saveSubscriptionPlans(plans);
+      renderHostApp();
+    }
+
+    function deleteSubscriptionPlan(planId) {
+      if (!confirm('هل تريد حذف هذا الاشتراك نهائياً؟')) return;
+      const plans = getSubscriptionPlans().filter(x => x.id !== planId);
+      saveSubscriptionPlans(plans);
+      renderHostApp();
+    }
+
+    function toggleHostPaymentMethod(key) {
+      const cfg = getPaymentMethodsConfig();
+      if (!cfg[key]) return;
+      cfg[key].enabled = !cfg[key].enabled;
+      cfg[key].noteAr = cfg[key].enabled ? 'متاح حالياً' : 'غير مفعل حالياً';
+      savePaymentMethodsConfig(cfg);
+      renderHostApp();
+    }
+
+    // ==================== إدارة طلبات الاشتراك والتجديد المعلقة ====================
+    function approveSubscriptionRequest(reqId) {
+      const reqs = getSubscriptionRequests();
+      const req = reqs.find(r => r.id === reqId);
+      if (!req) return;
+
+      const days = parseInt(req.durationDays, 10) || 30;
+      const storeId = String(req.storeId || '').trim().toUpperCase();
+      const key = generateStoreBoundKey(storeId, days);
+
+      const stores = getSoldStores();
+      const idx = stores.findIndex(s => String(s.storeId || '').toUpperCase() === storeId);
+      const baseDate = (idx !== -1 && stores[idx].expiryDate && new Date(stores[idx].expiryDate + 'T23:59:59') > new Date())
+        ? new Date(stores[idx].expiryDate + 'T23:59:59')
+        : new Date();
+      const newExpiry = new Date(baseDate.getTime() + days * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+
+      const storeRecord = {
+        storeId,
+        storeName: req.storeName || `متجر ${storeId}`,
+        activationKey: key,
+        days,
+        expiryDate: newExpiry,
+        updatedAt: new Date().toISOString().split('T')[0],
+        storeUrl: `${PUBLIC_STORE_BASE_URL}?store=${encodeURIComponent(storeId)}`
+      };
+
+      if (idx !== -1) stores[idx] = { ...stores[idx], ...storeRecord };
+      else stores.unshift(storeRecord);
+      saveSoldStores(stores);
+
+      req.status = 'approved';
+      req.decidedAt = new Date().toLocaleString('ar-JO');
+      req.generatedKey = key;
+      req.newExpiryDate = newExpiry;
+      saveSubscriptionRequests(reqs);
+
+      lastGeneratedKey = key;
+      lastGeneratedStoreId = storeId;
+      lastGeneratedDays = days;
+
+      renderHostApp();
+      alert(`تم قبول طلب الاشتراك/التجديد للمتجر (${storeId}) حتى ${newExpiry} وتوليد مفتاح التفعيل:\n${key}`);
+    }
+
+    function rejectSubscriptionRequest(reqId) {
+      const reqs = getSubscriptionRequests();
+      const req = reqs.find(r => r.id === reqId);
+      if (!req) return;
+      req.status = 'rejected';
+      req.decidedAt = new Date().toLocaleString('ar-JO');
+      saveSubscriptionRequests(reqs);
+      renderHostApp();
+    }
+
+    function openProofLightbox(src) {
+      const box = document.getElementById('proof-lightbox');
+      const img = document.getElementById('proof-lightbox-img');
+      if (box && img && src) {
+        img.src = src;
+        box.classList.remove('hidden');
+        box.classList.add('flex');
+      }
+    }
+
+    function closeProofLightbox() {
+      const box = document.getElementById('proof-lightbox');
+      if (box) {
+        box.classList.add('hidden');
+        box.classList.remove('flex');
+      }
     }
 
     function renderHostApp() {
       const actions = document.getElementById('host-header-actions');
       const app = document.getElementById('host-app');
 
+      // صفحة تسجيل دخول تحجب كامل لوحة المضيف عن أي شخص غير مسجل
       if (!isHostLoggedIn()) {
-        actions.innerHTML = `<span class="text-xs text-slate-400">تسجيل دخول المضيف</span>`;
+        actions.innerHTML = `<span class="text-xs text-slate-400 font-bold">بوابة دخول مقيدة</span>`;
         app.innerHTML = `
-          <div class="max-w-md mx-auto bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4 mt-8 shadow-xl">
-            <h2 class="text-lg font-extrabold text-white">دخول لوحة المضيف</h2>
-            <p class="text-xs text-slate-400">الافتراضي: الاسم <strong class="text-slate-200">Mostafa</strong> وكلمة المرور <strong class="text-slate-200">123</strong></p>
-            <input type="text" id="h-user" value="Mostafa" placeholder="اسم المستخدم" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white">
-            <input type="password" id="h-pass" value="123" placeholder="كلمة المرور" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white">
-            <button type="button" onclick="hostLogin()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl text-sm font-extrabold">دخول اللوحة</button>
+          <div class="max-w-md mx-auto bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-7 space-y-5 mt-10 shadow-2xl">
+            <div class="text-center space-y-1">
+              <div class="w-12 h-12 rounded-2xl bg-indigo-600/20 border border-indigo-500/40 text-indigo-300 font-extrabold text-xl flex items-center justify-center mx-auto">🔐</div>
+              <h2 class="text-lg font-extrabold text-white">تسجيل دخول المضيف (HOST MASTER)</h2>
+              <p class="text-xs text-slate-400">هذه اللوحة مخصصة للمضيف فقط ولا يمكن الوصول إليها دون تسجيل الدخول.</p>
+            </div>
+            <div class="space-y-3 text-xs">
+              <div>
+                <label class="block text-slate-400 mb-1 font-bold">اسم المستخدم</label>
+                <input type="text" id="h-user" autocomplete="off" placeholder="أدخل اسم المستخدم" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500">
+              </div>
+              <div>
+                <label class="block text-slate-400 mb-1 font-bold">كلمة المرور</label>
+                <input type="password" id="h-pass" autocomplete="off" onkeydown="if(event.key==='Enter') hostLogin()" placeholder="أدخل كلمة المرور" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500">
+              </div>
+              <button type="button" onclick="hostLogin()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl text-sm font-extrabold shadow transition">
+                دخول اللوحة
+              </button>
+            </div>
           </div>
         `;
         return;
       }
 
-      actions.innerHTML = `<button type="button" onclick="hostLogout()" class="bg-rose-600 hover:bg-rose-700 text-white px-3.5 py-1.5 rounded-xl text-xs font-bold">خروج</button>`;
+      const creds = getHostCreds();
+      const subReqs = getSubscriptionRequests();
+      const pendingSubCount = subReqs.filter(r => r.status === 'pending').length;
+      const plans = getSubscriptionPlans();
+      const payCfg = getPaymentMethodsConfig();
+
+      actions.innerHTML = `
+        <span class="text-xs text-slate-400 hidden sm:inline">المضيف: <strong class="text-indigo-300">${creds.username}</strong></span>
+        <button type="button" onclick="hostLogout()" class="bg-rose-600 hover:bg-rose-700 text-white px-3.5 py-1.5 rounded-xl text-xs font-bold">خروج</button>
+      `;
+
+      app.innerHTML = `
+        <div class="flex flex-wrap gap-2 mb-6">
+          <button type="button" onclick="hostTab='stores_keys'; renderHostApp();"
+            class="px-4 py-2 rounded-xl text-xs font-extrabold transition ${hostTab === 'stores_keys' ? 'bg-indigo-600 text-white shadow' : 'bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800'}">
+            🔑 المتاجر والمفاتيح وفك التشفير
+          </button>
+          <button type="button" onclick="hostTab='offers'; renderHostApp();"
+            class="px-4 py-2 rounded-xl text-xs font-extrabold transition ${hostTab === 'offers' ? 'bg-indigo-600 text-white shadow' : 'bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800'}">
+            💎 عروض الاشتراكات وطرق الدفع (${plans.length})
+          </button>
+          <button type="button" onclick="hostTab='sub_requests'; renderHostApp();"
+            class="px-4 py-2 rounded-xl text-xs font-extrabold transition ${hostTab === 'sub_requests' ? 'bg-indigo-600 text-white shadow' : 'bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800'}">
+            📩 طلبات الاشتراك والتجديد (${pendingSubCount} معلق / ${subReqs.length})
+          </button>
+        </div>
+
+        <div id="host-tab-content"></div>
+      `;
+
+      const tabBox = document.getElementById('host-tab-content');
+
+      if (hostTab === 'offers') {
+        const editing = editingPlanId ? plans.find(p => p.id === editingPlanId) : null;
+        tabBox.innerHTML = `
+          <div class="space-y-6 text-xs">
+            <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-4">
+              <div class="flex items-center justify-between flex-wrap gap-2">
+                <div>
+                  <h2 class="font-extrabold text-base text-emerald-400">💳 تفعيل / إيقاف طرق الدفع في نافذة شراء خطة</h2>
+                  <p class="text-slate-400">الحالة الحالية: <strong>Cliq | كليك</strong> متاح افتراضياً، و<strong>كاش</strong> و<strong>فيزا</strong> غير مفعلين حتى تقوم بتفعيلهما هنا.</p>
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                ${[
+                  { key: 'cliq', title: payCfg.cliq?.labelAr || 'Cliq | كليك', enabled: !!(payCfg.cliq && payCfg.cliq.enabled) },
+                  { key: 'cash', title: payCfg.cash?.labelAr || 'كاش | Cash', enabled: !!(payCfg.cash && payCfg.cash.enabled) },
+                  { key: 'visa', title: payCfg.visa?.labelAr || 'فيزا | Visa', enabled: !!(payCfg.visa && payCfg.visa.enabled) }
+                ].map(m => `
+                  <div class="bg-slate-950 border ${m.enabled ? 'border-emerald-500/40' : 'border-slate-800'} rounded-2xl p-4 flex items-center justify-between gap-3">
+                    <div>
+                      <div class="font-extrabold text-sm text-white">${m.title}</div>
+                      <div class="text-[11px] font-bold mt-0.5 ${m.enabled ? 'text-emerald-400' : 'text-rose-400'}">
+                        ${m.enabled ? 'مفعّل للعميل' : 'غير مفعل'}
+                      </div>
+                    </div>
+                    <button type="button" onclick="toggleHostPaymentMethod('${m.key}')"
+                      class="px-3.5 py-1.5 rounded-xl font-extrabold text-white ${m.enabled ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-600 hover:bg-emerald-700'}">
+                      ${m.enabled ? 'إيقاف التفعيل' : 'تفعيل'}
+                    </button>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-3">
+                <div class="flex items-center justify-between">
+                  <h3 class="font-extrabold text-sm text-indigo-400">${editing ? '✏️ تعديل اشتراك / عرض' : '➕ إضافة اشتراك أو عرض جديد'}</h3>
+                  ${editing ? `<button type="button" onclick="cancelEditSubscriptionPlan()" class="text-rose-400 font-bold">إلغاء</button>` : ''}
+                </div>
+
+                <div>
+                  <label class="block text-slate-400 mb-1">اسم الاشتراك / العرض</label>
+                  <input type="text" id="sp-name-ar" value="${editing ? (editing.nameAr || '') : ''}" placeholder="مثال: عرض رمضان الذهبي" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
+                </div>
+                <div>
+                  <label class="block text-slate-400 mb-1">الاسم بالإنجليزية (اختياري)</label>
+                  <input type="text" id="sp-name-en" value="${editing ? (editing.nameEn || '') : ''}" placeholder="Gold Promo" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div>
+                    <label class="block text-slate-400 mb-1">مدة الاشتراك (أيام)</label>
+                    <input type="number" id="sp-days" value="${editing ? (editing.durationDays || 30) : 30}" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
+                  </div>
+                  <div>
+                    <label class="block text-slate-400 mb-1">شارة / تصنيف</label>
+                    <input type="text" id="sp-badge" value="${editing ? (editing.badgeAr || '') : ''}" placeholder="عرض خاص" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-slate-400 mb-1">وصف مدة الاشتراك</label>
+                  <input type="text" id="sp-dur-label" value="${editing ? (editing.durationLabelAr || '') : ''}" placeholder="مثال: مدة الاشتراك 30 يوم (شهرا واحد)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div>
+                    <label class="block text-slate-400 mb-1">السعر الحالي / بعد الخصم (د.أ)</label>
+                    <input type="number" step="0.01" id="sp-price-jod" value="${editing ? (editing.priceJod ?? '') : ''}" placeholder="5" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
+                  </div>
+                  <div>
+                    <label class="block text-slate-400 mb-1">السعر القديم قبل الخصم (د.أ)</label>
+                    <input type="number" step="0.01" id="sp-old-price-jod" value="${editing && editing.oldPriceJod ? editing.oldPriceJod : ''}" placeholder="اختياري" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
+                  </div>
+                </div>
+
+                <div class="bg-slate-950 border border-slate-800 rounded-2xl p-3 space-y-2">
+                  <label class="flex items-center gap-2 font-bold text-amber-300 cursor-pointer">
+                    <input type="checkbox" id="sp-is-temp" ${editing && editing.isTemporary ? 'checked' : ''}>
+                    <span>عرض مؤقت محدد المدة (يظهر شريط عدّاد تنازلي للعميل)</span>
+                  </label>
+                  <div>
+                    <label class="block text-slate-400 mb-1">مدة صلاحية العرض المؤقت (بالساعات)</label>
+                    <input type="number" step="0.5" id="sp-temp-hours" value="48" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-white">
+                  </div>
+                </div>
+
+                <button type="button" onclick="saveSubscriptionPlanForm()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl font-extrabold">
+                  ${editing ? 'حفظ تعديلات الاشتراك' : 'إضافة ونشر الاشتراك'}
+                </button>
+              </div>
+
+              <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-3">
+                <h3 class="font-extrabold text-sm text-white">📋 قائمة الاشتراكات والعروض الحالية (${plans.length})</h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  ${plans.map(pl => {
+                    const expired = isPlanExpired(pl);
+                    const hasOld = pl.oldPriceJod !== null && pl.oldPriceJod !== undefined && Number(pl.oldPriceJod) > Number(pl.priceJod);
+                    return `
+                      <div class="bg-slate-950 border ${pl.active === false || expired ? 'border-rose-500/40 opacity-75' : 'border-slate-800'} rounded-2xl p-4 space-y-2.5 flex flex-col justify-between">
+                        <div class="space-y-1">
+                          <div class="flex items-center justify-between gap-2">
+                            <span class="px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 font-bold text-[11px]">${pl.badgeAr || 'خطة'}</span>
+                            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${pl.active === false ? 'bg-rose-500/20 text-rose-300' : (expired ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/20 text-emerald-300')}">
+                              ${pl.active === false ? 'موقوف' : (expired ? 'منتهي' : 'نشط')}
+                            </span>
+                          </div>
+                          <div class="font-extrabold text-sm text-white pt-1">${pl.nameAr}</div>
+                          <div class="text-slate-400">${pl.durationLabelAr || `مدة الاشتراك ${pl.durationDays} يوم`}</div>
+                          ${pl.isTemporary && pl.expiresAt ? `
+                            <div data-host-plan-exp="${pl.expiresAt}" class="text-amber-300 font-bold text-[11px]">⏳ متبقي: ${formatRemainingCountdown(pl.expiresAt)}</div>
+                          ` : `<div class="text-slate-500 text-[11px]">عرض دائم</div>`}
+                        </div>
+
+                        <div class="pt-2 border-t border-slate-800 flex items-center justify-between gap-2">
+                          <div class="flex items-baseline gap-2">
+                            ${hasOld ? `<span class="text-slate-500 line-through font-bold">${Number(pl.oldPriceJod).toFixed(2)} د.أ</span>` : ''}
+                            <span class="${hasOld ? 'text-rose-400 text-base font-extrabold' : 'text-emerald-400 text-sm font-extrabold'}">${Number(pl.priceJod).toFixed(2)} د.أ</span>
+                          </div>
+                          <div class="flex gap-1.5">
+                            <button type="button" onclick="editSubscriptionPlan('${pl.id}')" class="px-2.5 py-1 rounded-lg bg-indigo-600/30 text-indigo-200 hover:bg-indigo-600/50 font-bold">تعديل</button>
+                            <button type="button" onclick="toggleSubscriptionPlanActive('${pl.id}')" class="px-2.5 py-1 rounded-lg bg-amber-600/30 text-amber-200 hover:bg-amber-600/50 font-bold">${pl.active === false ? 'تفعيل' : 'إيقاف'}</button>
+                            <button type="button" onclick="deleteSubscriptionPlan('${pl.id}')" class="px-2.5 py-1 rounded-lg bg-rose-600/30 text-rose-200 hover:bg-rose-600/50 font-bold">حذف</button>
+                          </div>
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+        startHostCountdownTicker();
+        return;
+      }
+
+      if (hostTab === 'sub_requests') {
+        tabBox.innerHTML = `
+          <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-4 text-xs">
+            <h2 class="font-extrabold text-base text-white">📩 طلبات الاشتراك وتجديد الاشتراك المعلقة والسابقة (${subReqs.length})</h2>
+            ${subReqs.length === 0 ? `
+              <p class="text-slate-400 py-8 text-center">لا توجد طلبات اشتراك أو تجديد واردة من المتاجر حتى الآن.</p>
+            ` : `
+              <div class="space-y-3">
+                ${subReqs.map(r => {
+                  const stBadge = r.status === 'approved'
+                    ? `<span class="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-extrabold">مقبول — تم التفعيل (${r.newExpiryDate || ''})</span>`
+                    : (r.status === 'rejected'
+                      ? `<span class="px-3 py-1 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 font-extrabold">مرفوض</span>`
+                      : `<span class="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 font-extrabold">معلق — بانتظار قرار المضيف</span>`);
+
+                  return `
+                    <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-3">
+                      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+                        <div class="flex flex-wrap items-center gap-2">
+                          <span class="font-mono font-extrabold text-indigo-300 bg-indigo-500/10 px-2.5 py-1 rounded-lg">${r.id}</span>
+                          <strong class="text-sm text-white">${r.storeName || r.storeId}</strong>
+                          <span class="font-mono text-slate-400">(${r.storeId})</span>
+                          <span class="text-slate-500">| ${r.createdAt || ''}</span>
+                        </div>
+                        <div>${stBadge}</div>
+                      </div>
+
+                      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-center">
+                        <div class="md:col-span-2 space-y-1 text-slate-300">
+                          <div>الخطة المقترحة: <strong class="text-white">${r.planNameAr}</strong> — ${r.durationLabelAr || `${r.durationDays} يوم`}</div>
+                          <div>القيمة: <strong class="text-emerald-400">${Number(r.priceJod || 0).toFixed(2)} د.أ</strong> | طريقة الدفع: <strong class="text-indigo-300">${r.paymentMethodLabel || r.paymentMethod}</strong></div>
+                          ${r.notes ? `<div class="text-slate-400">ملاحظات: ${r.notes}</div>` : ''}
+                          ${r.generatedKey ? `<div class="font-mono text-[11px] text-emerald-300 bg-slate-900 px-2.5 py-1 rounded-lg mt-1">المفتاح المولّد: ${r.generatedKey}</div>` : ''}
+                        </div>
+
+                        <div class="flex items-center justify-between md:justify-end gap-3">
+                          ${r.proofImage ? `
+                            <img src="${r.proofImage}" onclick="openProofLightbox('${r.proofImage}')" title="انقر لتكبير إثبات الدفع" class="w-20 h-16 object-cover rounded-xl border border-slate-700 cursor-pointer hover:scale-105 transition">
+                          ` : `<span class="text-slate-500">لا توجد صورة إثبات</span>`}
+
+                          ${r.status === 'pending' ? `
+                            <div class="flex flex-col gap-1.5">
+                              <button type="button" onclick="approveSubscriptionRequest('${r.id}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 rounded-xl font-extrabold">قبول وتفعيل</button>
+                              <button type="button" onclick="rejectSubscriptionRequest('${r.id}')" class="bg-rose-600 hover:bg-rose-700 text-white px-3.5 py-1.5 rounded-xl font-bold">رفض</button>
+                            </div>
+                          ` : ''}
+                        </div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </div>
+        `;
+        return;
+      }
 
       const durations = getCustomDurations();
       const stores = getSoldStores();
       const nextPreviewId = getNextSerialStoreId();
-      // Roll back sequence preview increment for display only
       localStorage.setItem(HOST_SEQ_KEY, String(Math.max(0, parseInt(nextPreviewId.split('-')[1], 10) - 1)));
 
-      app.innerHTML = `
+      tabBox.innerHTML = `
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <!-- بوابة إصدار المتجر التسلسلي وتوليد مفتاح التفعيل المرتبط بـ Store ID -->
           <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-4">
             <div class="flex items-center justify-between">
               <h2 class="font-extrabold text-base text-indigo-400">🔑 إصدار متجر تسلسلي وتوليد مفتاح مرتبط بـ Store ID</h2>
@@ -337,7 +906,6 @@
             ` : ''}
           </div>
 
-          <!-- فك تشفير كلمة السر لقاعدة البيانات وتحديث بيانات المضيف -->
           <div class="space-y-6">
             <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-3">
               <h2 class="font-extrabold text-base text-amber-400">🔓 فك تشفير كلمة السر لقاعدة البيانات</h2>
@@ -357,7 +925,6 @@
           </div>
         </div>
 
-        <!-- قائمة المتاجر المباعة وحالتها التفصيلية وتجديد الاشتراك -->
         <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 mt-6 space-y-4">
           <h2 class="font-extrabold text-base text-white">📋 قائمة المتاجر المباعة وحالة التفعيل وتجديد الاشتراك (${stores.length})</h2>
           <div class="overflow-x-auto">
