@@ -127,7 +127,7 @@
         const saved = JSON.parse(localStorage.getItem(HOST_CREDS_KEY));
         if (saved && saved.username && saved.password) return saved;
       } catch (_) {}
-      const def = { username: 'admin', password: '12345' };
+      const def = { username: 'admin', password: '123456' };
       localStorage.setItem(HOST_CREDS_KEY, JSON.stringify(def));
       return def;
     }
